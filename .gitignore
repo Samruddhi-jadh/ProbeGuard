@@ -60,3 +60,42 @@ logs/
 # ── Reports (generated output) ───────────────────────────────────────────────
 reports/
 *.html
+# ProbeGuard generated caches
+.bench_chroma/
+.health_cf/
+
+.probeguard_cache/
+.probeguard_langchain/
+.probeguard_lc_cache/
+.probeguard_li_cache/
+.probeguard_llamaindex/
+
+# PostgreSQL test artifacts
+.test_pg_core/
+.test_pg_flag/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Coverage reports
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Node.js (if frontend exists)
+node_modules/
+.next/
+out/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# OS generated
+Desktop.ini
