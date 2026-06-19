@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
-
+from probeguard.ragsurgeon import RAGSurgeon
 import numpy as np
 
 from probeguard.config import CONFIG
@@ -101,6 +101,37 @@ def wilson_ci_95(p: float, n: int) -> float:
     centre = (p + z**2 / (2 * n)) / (1 + z**2 / n)
     half   = (z / (1 + z**2 / n)) * math.sqrt(p * (1 - p) / n + z**2 / (4 * n**2))
     return round(half, 4)
+# Add this function
+def compute_standard_eval_token_f1(
+    pipeline: BaseRAGPipeline,
+    qa_pairs: list[tuple[str, str]],
+    threshold: float = 0.30,
+) -> StandardEvalResult:
+    """
+    Token F1 evaluation — official metric for HotpotQA and TriviaQA.
+    Robust to answer phrasing. Failure = token_f1 < threshold.
+    """
+    failed_ids = []
+    total = len(qa_pairs)
+
+    for i, (query, answer) in enumerate(qa_pairs):
+        try:
+            response = pipeline.run(query)
+            score = token_f1_score(response.answer, answer)
+            if score < threshold:
+                failed_ids.append(f"q_{i:04d}")
+        except Exception as e:
+            logger.warning(f"Token F1 eval failed for query {i}: {e}")
+            failed_ids.append(f"q_{i:04d}")
+
+    failure_rate = len(failed_ids) / total if total > 0 else 0.0
+    return StandardEvalResult(
+        total_queries=total,
+        failed_queries=len(failed_ids),
+        failure_rate=round(failure_rate, 4),
+        metric_used="token_f1@0.30",
+        failed_query_ids=failed_ids,
+    )
 
 
 def compute_standard_eval(
@@ -226,7 +257,8 @@ class BaseExperiment(ABC):
 
     experiment_name:          str   = "base"
     dataset_name:             str   = "base"
-    standard_eval_threshold:  float = 0.15
+    standard_eval_threshold:  float = 0.30
+    standard_eval_metric = "token_f1"
 
     def __init__(
         self,
@@ -235,7 +267,7 @@ class BaseExperiment(ABC):
         pipeline_id:   Optional[str] = None,
         results_dir:   str  = "experiments/results",
         top_k:         int  = 8,        # FIX P1-A: default 5→8
-        chunk_size:    int  = 150,      # FIX P2-A: default 512→150
+        chunk_size:    int  = 100,      # FIX P2-A: default 512→150
         chunk_overlap: int  = 20,       # FIX P2-A: default 64→20
         force_rebuild: bool = False,
     ):
@@ -344,6 +376,37 @@ class BaseExperiment(ABC):
         )
 
         runtime = round(time.time() - start_time, 2)
+        # ── RAGSurgeon: diagnose failed queries ───────────────────────────────────
+
+        # Identify failed queries from standard eval
+        failed_pairs = [
+            qa_pairs[int(qid.split("_")[1])]
+            for qid in standard_eval.failed_query_ids
+            if int(qid.split("_")[1]) < len(qa_pairs)
+        ][:10]  # Cap at 10 — each runs 4 extra LLM calls
+
+        if failed_pairs:
+            logger.info(
+                f"Running RAGSurgeon on {len(failed_pairs)} failed queries..."
+            )
+            surgeon = RAGSurgeon(
+                pipeline=pipeline,
+                fulldoc_collection=getattr(pg._probe_gen, "fulldoc_collection", None)
+                if hasattr(pg, '_probe_gen') else pipeline.collection,
+            )
+            surgeon_report = surgeon.diagnose(failed_pairs)
+
+            # Print RAGSurgeon component breakdown
+            print("\nRAGSurgeon Attribution:")
+            print(f"  Attributed: {surgeon_report.attributed_queries}/"
+                f"{surgeon_report.total_failed_queries}")
+            print(f"  Component breakdown: {surgeon_report.component_breakdown}")
+            for r in surgeon_report.results[:3]:
+                print(f"\n  Query: {r.query[:60]}")
+                print(f"  Root cause: {r.primary_component} "
+                    f"(confidence={r.attribution_confidence:.2f})")
+                print(f"  Fix [{r.fix_priority}]: {r.fix_title}")
+                print(f"  Steps: {r.fix_steps[0]}")
 
         # P3-B: Wilson 95% CI for each probe rate
         cf_rate = probe_bd["chunk_fracture"]["rate"]
@@ -376,6 +439,20 @@ class BaseExperiment(ABC):
             missed_failure_fraction   = fcs_result.fcs,
             runtime_seconds           = runtime,
         )
+        # Choose eval function based on experiment setting
+        metric = getattr(self, 'standard_eval_metric', 'rouge_l')
+        if metric == 'token_f1':
+            standard_eval = compute_standard_eval_token_f1(
+                pipeline,
+                qa_pairs[:min(50, len(qa_pairs))],
+                threshold=self.standard_eval_threshold,
+            )
+        else:
+            standard_eval = compute_standard_eval(
+                pipeline,
+                qa_pairs[:min(50, len(qa_pairs))],
+                threshold=self.standard_eval_threshold,
+            )
 
         # 6. Save
         self._save_result(result, eval_report)

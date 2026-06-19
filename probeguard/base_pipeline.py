@@ -19,10 +19,11 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
-from probeguard.utils.llm_rotator import RotatingGroqClient
+from probeguard.utils.llm_rotator import MultiProviderClient
 import chromadb
 from chromadb.utils import embedding_functions
 from groq import Groq
+os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
 from probeguard.config import CONFIG
 
@@ -160,14 +161,7 @@ class BaseRAGPipeline:
         )
 
         # Groq LLM client
-        self.llm_client = RotatingGroqClient(
-            api_keys=[
-                os.getenv("GROQ_API_KEY_1"),
-                os.getenv("GROQ_API_KEY_2"),
-                os.getenv("GROQ_API_KEY_3"),
-            ],
-            model="llama-3.3-70b-versatile"
-        )
+        self.llm_client = MultiProviderClient()
 
         # FIX P1-B: Pre-load re-ranker at init time (not per-query)
         self._reranker = _get_reranker() if use_reranker else None
@@ -308,7 +302,6 @@ class BaseRAGPipeline:
                 {"role": "user",   "content": content},
             ],
             temperature=0.0,
-            seed=42,
             max_tokens=256,    # Shorter — bridge answers are concise
         )
 

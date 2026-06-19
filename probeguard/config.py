@@ -91,8 +91,8 @@ class ProbeGuardConfig:
     data_dir:    str = "data"
 
     # ── Thresholds (all recalibrated) ─────────────────────────────────────────
-    # FIX P2-A: 0.4→0.55 so CF fires on real bridge-query chunk misses
-    chunk_fracture_overlap_threshold: float = 0.55
+    # FIX P2-A: 0.4→0.65 so CF fires on real bridge-query chunk misses
+    chunk_fracture_overlap_threshold: float = 0.65
 
     # FIX P2-C: 0.5→0.35 to catch soft retrieval misses on paraphrase variants
     retrieval_gap_score_threshold: float = 0.35

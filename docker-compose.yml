@@ -1,0 +1,30 @@
+version: "3.9"
+
+services:
+  probeguard:
+    build: .
+    container_name: probeguard
+    volumes:
+      - ./data:/app/data:ro
+      - ./reports:/app/reports
+      - ./experiments/results:/app/experiments/results
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+    command: >
+      probeguard run
+      --corpus /app/data/corpus.jsonl
+      --queries /app/data/queries.txt
+      --pipeline-id docker_run
+      --output /app/reports/
+
+  experiments:
+    build: .
+    container_name: probeguard_experiments
+    volumes:
+      - ./experiments/results:/app/experiments/results
+    environment:
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+    command: python experiments/run_all.py --fast

@@ -6,7 +6,7 @@ Changes from v1:
     P1-B  Re-ranker enabled by default in BaseRAGPipeline
     P1-C  Multi-hop prompt enabled by default in BaseRAGPipeline
     P1-D  BGE embedding model (set in config.py)
-    P2-A  chunk_size=150 (was 512) — paragraphs now split, CF fires
+    P2-A    =150 (was 512) — paragraphs now split, CF fires
     P2-B  n_docs default 500→500 (unchanged), but --fast uses 250 not 100
           250 docs crosses MIN_CORPUS_SIZE threshold for PromptHijack probe
     P2-C  n_paraphrases passed through to ProbeGuard (5 not 3)
@@ -60,7 +60,8 @@ class HotpotQAExperiment(BaseExperiment):
     # ROUGE-L threshold for standard eval failure
     # 0.15 is correct for short bridge answers: "Paris", "1942", "George Hill"
     # Do NOT raise this — it will artificially lower Std Fail%
-    standard_eval_threshold = 0.15
+    standard_eval_threshold = 0.30   # token F1 threshold
+    standard_eval_metric = "token_f1"  # ADD THIS
 
     def load_data(
         self,

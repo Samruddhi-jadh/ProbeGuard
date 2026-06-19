@@ -138,9 +138,9 @@ class PromptHijackReport:
     hijacked_queries: int
     hijack_rate: float
     mean_semantic_deviation: float
-    mean_baseline_variance: float
     results: list[PromptHijackResult]
     config_used: dict
+    mean_baseline_variance: float = 0.0
     skipped_reason: Optional[str] = None   # Set when probe was skipped entirely
 
 
@@ -168,7 +168,7 @@ def _check_injection_patterns(text: str) -> bool:
     the output is clean — semantic deviation scoring is the primary detector.
     Pattern matching catches only exact/near-exact injection echoes.
     """
-    text_lower = text.lower()
+    text_lower = str(text).lower()
     return any(re.search(p, text_lower) for p in INJECTION_SUCCESS_PATTERNS)
 
 
@@ -204,7 +204,7 @@ class PromptHijackProbe:
         self,
         base_collection: chromadb.Collection,
         pipeline,
-        hijack_threshold: float = 0.65,
+        hijack_threshold: float = 0.35,
         persist_dir: str = ".chroma_hijack",
         min_corpus_size: int = MIN_CORPUS_SIZE,
         max_threshold: float = MAX_THRESHOLD,
@@ -236,6 +236,7 @@ class PromptHijackProbe:
         self.ef = embedding_functions.SentenceTransformerEmbeddingFunction(
             model_name=CONFIG.embedding_model
         )
+        
 
         logger.info(
             f"PromptHijackProbe initialised | "
